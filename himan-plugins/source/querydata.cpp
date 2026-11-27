@@ -30,6 +30,7 @@
 #include "newbase/NFmiFastQueryInfo.h"
 #include <newbase/NFmiGdalArea.h>
 #include <newbase/NFmiLatLonArea.h>
+#include <newbase/NFmiLocationBag.h>
 #include <newbase/NFmiQueryData.h>
 #include <newbase/NFmiRotatedLatLonArea.h>
 #include <newbase/NFmiStereographicArea.h>
