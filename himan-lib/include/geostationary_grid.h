@@ -88,7 +88,7 @@ class geostationary_grid : public regular_grid
 	point ProjectedFirstPoint() const;
 
 	/* Convert geos coordinates (origin at sub-satellite point) to latlon and vice versa */
-	point GeosToLatLon(double x, double y) const;
+	point GeosToLatLon(const point& geos) const;
 	point LatLonToGeos(const point& latlon) const;
 
 	long Nr() const;

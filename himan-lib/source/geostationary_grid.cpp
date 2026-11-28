@@ -161,11 +161,14 @@ void geostationary_grid::Init(const earth_shape<double>& earthShape)
 	itsLogger.Trace(ref);
 }
 
-point geostationary_grid::GeosToLatLon(double x, double y) const
+point geostationary_grid::GeosToLatLon(const point& geos) const
 {
 	// Inverse of geostationary satellite view projection for an ellipsoid,
 	// following the PROJ implementation (geos.cpp, e_inverse).
-	// x, y: projection coordinates in metres, origin at sub-satellite point.
+	// geos: projection coordinates in metres, origin at sub-satellite point.
+
+	double x = geos.X();
+	double y = geos.Y();
 
 	const double rg1 = itsH / itsA;  // radius_g_1
 	const double rg = 1. + rg1;      // radius_g
@@ -276,12 +279,12 @@ point geostationary_grid::LatLon(size_t locationIndex) const
 	const double x = (static_cast<double>(i) - static_cast<double>(itsXp) * 1e-3) * itsDi;
 	const double y = (static_cast<double>(itsYp) * 1e-3 - static_cast<double>(j)) * itsDj;
 
-	return GeosToLatLon(x, y);
+	return GeosToLatLon(point(x, y));
 }
 
 point geostationary_grid::LatLon(const point& projected) const
 {
-	return GeosToLatLon(projected.X() - itsFalseEasting, projected.Y() - itsFalseNorthing);
+	return GeosToLatLon(point(projected.X() - itsFalseEasting, projected.Y() - itsFalseNorthing));
 }
 
 point geostationary_grid::Projected(const point& latlon) const
