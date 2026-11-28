@@ -87,10 +87,6 @@ class geostationary_grid : public regular_grid
 	/* Geostationary projection coordinates (metres, origin at sub-satellite point) of the first grid point */
 	point ProjectedFirstPoint() const;
 
-	/* Convert geos coordinates (origin at sub-satellite point) to latlon and vice versa */
-	point GeosToLatLon(const point& geos) const;
-	point LatLonToGeos(const point& latlon) const;
-
 	long Nr() const;
 	long Dx() const;
 	long Dy() const;
@@ -110,6 +106,10 @@ class geostationary_grid : public regular_grid
 	static bool IsSupportedScanningMode(HPScanningMode mode);
 
    private:
+	/* Convert geos coordinates (origin at sub-satellite point) to latlon and vice versa */
+	point GeosToLatLon(const point& geos) const;
+	point LatLonToGeos(const point& latlon) const;
+
 	bool EqualsTo(const geostationary_grid& other) const;
 	bool IsSameProjection(const geostationary_grid& other) const;
 	void Init(const earth_shape<double>& earthShape);
