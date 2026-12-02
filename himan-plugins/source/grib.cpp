@@ -630,6 +630,14 @@ void WriteAreaAndGrid(NFmiGribMessage& message, const shared_ptr<himan::grid>& g
 				message.SetDoubleKey("LaDInDegrees", lccg->StandardParallel1());
 			}
 
+			// STU-35393: Add SouthPole coordinates to grib2 message
+			// We don't have south pole coordinates in our lambert_conformal_grid implementation,
+			// but as all LCC data we have currently is lon=0,lat=-90, we'll just hard code it for
+			// now and apply a proper fix later if needed.
+
+			message.SouthPoleX(0.0);
+			message.SouthPoleY(-90.0);
+
 			break;
 		}
 
