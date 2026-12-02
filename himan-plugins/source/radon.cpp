@@ -875,8 +875,8 @@ pair<bool, radon_record> radon::SaveGrid(const info<T>& resultInfo, const file_i
 				        ? dynamic_pointer_cast<himan::rotated_latitude_longitude_grid>(gr)->Rotate(gr->FirstPoint())
 				        : gr->FirstPoint();
 
-				geom_opts["first_point_latitude"] = to_string(fp.Y());
-				geom_opts["first_point_longitude"] = to_string(fp.X());
+				geom_opts["first_lat"] = to_string(fp.Y());
+				geom_opts["first_lon"] = to_string(fp.X());
 				geom_opts["ni"] = to_string(gr->Ni());
 				geom_opts["nj"] = to_string(gr->Nj());
 				geom_opts["di"] = to_string(gr->Di());
