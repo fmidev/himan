@@ -29,8 +29,8 @@ BuildRoot: %{_tmppath}/%{name}-%{version}-%{release}-buildroot-%(%{__id_u} -n)
 Requires: glibc
 Requires: libgcc
 Requires: libstdc++
-Requires: libfmidb >= 25.8.7
-Requires: libfmigrib >= 24.4.19
+Requires: libfmidb >= 26.12.2
+Requires: libfmigrib >= 26.5.29
 Requires: fmt-libs >= 12.1
 Requires: libpqxx >= %{pqxx_ver}
 BuildRequires: python3-scons
@@ -43,8 +43,8 @@ BuildRequires: cuda-nvcc-12-9
 BuildRequires: cuda-cudart-devel-12-9
 BuildRequires: geos313-devel
 BuildRequires: gdal312-devel
-BuildRequires: libfmidb-devel >= 25.8.7
-BuildRequires: libfmigrib-devel >= 24.4.19
+BuildRequires: libfmidb-devel >= 26.12.2
+BuildRequires: libfmigrib-devel >= 26.5.29
 BuildRequires: zlib-devel
 BuildRequires: %{boost}-devel
 BuildRequires: libs3-devel
