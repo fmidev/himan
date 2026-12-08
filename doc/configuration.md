@@ -86,44 +86,56 @@ Himan supports following grid types or projectios:
 * latitude longitude
 * rotated latitude longitude
 * stereographic
-* reduced gaussian
-* lambert conformal conic
 * geostationary ("space view" in grib)
 
-Target area is defined by giving bottom left and top right coordinates, wanted projection and projection special parameters.
+Other projections, for example lambert conformal conic, can be defined with a proj4 string ([Method 4](#Target_area_4)).
 
 Projection is defined with key `projection`:
 
-    "projection" : "stereographic" | "latlon" | "rotated_latlon | reduced_gg | lcc | geostationary"
+    "projection" : "latlon" | "rotated_latlon" | "stereographic" | "geostationary"
 
-Area corners area bottom left and top right latitude longitude values.
+Scanning mode is given with key `scanning_mode` (`+x+y` or `+x-y`), and grid size with keys `ni` and `nj`.
+
+In latlon and rotated latlon projections the area is defined with bottom left and top right corner latitude and longitude values.
 
     "bottom_left_latitude" : "<degrees>",
     "bottom_left_longitude" : "<degrees>",
     "top_right_latitude" : "<degrees>",
     "top_right_longitude" : "<degrees>",
 
-In stereographic projection, the orientation of the area is given with key `orientation`
-
-    "orientation" = "<degrees>"
-
 In rotated latlon projection the coordinates of south pole are given with keys `south_pole_longitude` and  `south_pole_latitude`
 
     "south_pole_longitude" : "<degrees>",
     "south_pole_latitude" : "<degrees>",
 
+In stereographic projection the area is defined with the first grid point (bottom left or top left, depending on scanning mode), grid lengths in meters and the orientation of the area. Latitude of true scale is 60 degrees.
+
+    "first_point_latitude" : "<degrees>",
+    "first_point_longitude" : "<degrees>",
+    "di" : "<meters>",
+    "dj" : "<meters>",
+    "orientation" : "<degrees>"
+
 Example:
 
     "projection" : "stereographic",
-    "bottom_left_latitude" : "51.3",
-    "bottom_left_longitude" : "6.0",
+    "scanning_mode" : "+x+y",
+    "first_point_latitude" : "51.3",
+    "first_point_longitude" : "6.0",
+    "ni" : "290",
+    "nj" : "225",
+    "di" : "7500",
+    "dj" : "7500",
     "orientation" : "20"
 
     "projection" : "rotated_latlon",
+    "scanning_mode" : "+x+y",
     "bottom_left_latitude" : "-24",
     "bottom_left_longitude" : "-33.5",
     "top_right_latitude" : "31.42",
     "top_right_longitude" : "36.47",
+    "ni" : "1030",
+    "nj" : "816",
     "south_pole_longitude" : "0",
     "south_pole_latitude" : "-30",
 
