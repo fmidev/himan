@@ -231,8 +231,14 @@ void WriteAreaAndGrid(GDALDataset& ds, const himan::regular_grid& g, const produ
 		sp.SetWellKnownGeogCS("WGS84");
 	}
 
-	const std::string geom = conf.TargetGeomName().empty() ? prod.Name() : conf.TargetGeomName();
-	GDAL_CHECK(sp.SetProjCS(geom.c_str()));
+	// Name the projected coordinate system after the geometry. Not done for latlon:
+	// SetProjCS would turn a geographic coordinate system into a projected one
+	// without a projection, which cannot be read back.
+	if (sp.IsProjected())
+	{
+		const std::string geom = conf.TargetGeomName().empty() ? prod.Name() : conf.TargetGeomName();
+		GDAL_CHECK(sp.SetProjCS(geom.c_str()));
+	}
 	GDAL_CHECK(ds.SetSpatialRef(&sp));
 }
 
