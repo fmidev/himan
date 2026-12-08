@@ -623,6 +623,11 @@ std::unique_ptr<grid> ReadAreaAndGrid(GDALDataset* ds)
 			return std::unique_ptr<lambert_conformal_grid>(new lambert_conformal_grid(
 			    sm, fp, ni, nj, di, dj, std::unique_ptr<OGRSpatialReference>(spRef.Clone()), true));
 		}
+		else if (projection == SRS_PT_POLAR_STEREOGRAPHIC)
+		{
+			return std::make_unique<stereographic_grid>(sm, fp, ni, nj, di, dj,
+			                                            std::unique_ptr<OGRSpatialReference>(spRef.Clone()), true);
+		}
 		else if (projection == SRS_PT_GEOSTATIONARY_SATELLITE)
 		{
 			// There are no old Himan geostationary geotiff files or radon geometries
