@@ -52,6 +52,7 @@ class lambert_conformal_grid : public regular_grid
    private:
 	bool EqualsTo(const lambert_conformal_grid& other) const;
 	void CreateCoordinateTransformations(const point& firstPoint, bool isProjected);
+	bool IsOneStandardParallel() const;
 
 #ifdef HAVE_CEREAL
 	friend class cereal::access;

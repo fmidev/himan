@@ -81,15 +81,13 @@ void lambert_conformal_grid::CreateCoordinateTransformations(const point& firstP
 		return;
 	}
 
-	const double orientation = Orientation();
-	const double parallel1 = StandardParallel1();
-	const double parallel2 = StandardParallel2();
-
-	// need to recreate spatial reference to get SetLCC to accept new falsings
-	itsSpatialReference = std::unique_ptr<OGRSpatialReference>(itsSpatialReference->CloneGeogCS());
-	if (itsSpatialReference->SetLCC(parallel1, parallel2, parallel1, orientation, fe, fn) != OGRERR_NONE)
+	// Set falsings to the existing spatial reference. Recreating it (with SetLCC) would
+	// lose the latitude of origin if it differs from the first standard parallel, and the
+	// scale factor of the 1SP variant.
+	if (itsSpatialReference->SetProjParm(SRS_PP_FALSE_EASTING, fe) != OGRERR_NONE ||
+	    itsSpatialReference->SetProjParm(SRS_PP_FALSE_NORTHING, fn) != OGRERR_NONE)
 	{
-		itsLogger.Error("Failed to create LCC projection");
+		itsLogger.Error("Failed to set false easting and northing to LCC projection");
 		return;
 	}
 
@@ -169,11 +167,25 @@ ostream& lambert_conformal_grid::Write(std::ostream& file) const
 
 double lambert_conformal_grid::StandardParallel1() const
 {
+	// 1SP variant has a single standard parallel, the latitude of origin
+	if (IsOneStandardParallel())
+	{
+		return itsSpatialReference->GetProjParm(SRS_PP_LATITUDE_OF_ORIGIN, 0.0);
+	}
 	return itsSpatialReference->GetProjParm(SRS_PP_STANDARD_PARALLEL_1, 0.0);
 }
 double lambert_conformal_grid::StandardParallel2() const
 {
+	if (IsOneStandardParallel())
+	{
+		return itsSpatialReference->GetProjParm(SRS_PP_LATITUDE_OF_ORIGIN, 0.0);
+	}
 	return itsSpatialReference->GetProjParm(SRS_PP_STANDARD_PARALLEL_2, 0.0);
+}
+bool lambert_conformal_grid::IsOneStandardParallel() const
+{
+	const char* proj = itsSpatialReference->GetAttrValue("PROJECTION");
+	return proj != nullptr && std::string(proj) == SRS_PT_LAMBERT_CONFORMAL_CONIC_1SP;
 }
 
 double lambert_conformal_grid::Cone() const
