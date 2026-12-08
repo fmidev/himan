@@ -3,6 +3,7 @@
 #include "file_accessor.h"
 #include "filename.h"
 #include "gdal_frmts.h"
+#include "geostationary_grid.h"
 #include "grid.h"
 #include "lambert_conformal_grid.h"
 #include "lambert_equal_area_grid.h"
@@ -186,23 +187,41 @@ bool OriginIsCorner()
 
 void WriteAreaAndGrid(GDALDataset& ds, const himan::regular_grid& g, const producer& prod, const configuration& conf)
 {
-	// Center of the top left pixel; data is always written top to bottom
-	const point fp = g.Projected(g.TopLeft());
+	OGRSpatialReference sp;
 
-	const double shift = OriginIsCorner() ? 0.5 : 0.;
+	GDAL_CHECK(sp.importFromProj4(g.Proj4String().c_str()));
+
+	// Center of the top left pixel; data is always written top to bottom
+	point fp;
+	bool corner = OriginIsCorner();
+
+	if (g.Type() == kGeostationary)
+	{
+		// The top left corner of a full disk is not on earth, so it has no latlon.
+		// Write the grid in "true" geos coordinates (origin at sub-satellite point,
+		// no false easting/northing), as other software does. There are no old Himan
+		// geostationary geotiff files, so always use the correct (corner) origin.
+
+		fp = dynamic_cast<const geostationary_grid&>(g).ProjectedFirstPoint();
+		GDAL_CHECK(sp.SetProjParm(SRS_PP_FALSE_EASTING, 0.));
+		GDAL_CHECK(sp.SetProjParm(SRS_PP_FALSE_NORTHING, 0.));
+		corner = true;
+	}
+	else
+	{
+		fp = g.Projected(g.TopLeft());
+	}
+
+	const double shift = corner ? 0.5 : 0.;
 
 	double adfGeoTransform[6] = {fp.X() - shift * g.Di(), g.Di(), 0, fp.Y() + shift * g.Dj(), 0, -1 * g.Dj()};
 
 	GDAL_CHECK(ds.SetGeoTransform(adfGeoTransform));
 
-	if (OriginIsCorner())
+	if (corner)
 	{
 		GDAL_CHECK(ds.SetMetadataItem(kOriginMarkerKey, kOriginMarkerValue, nullptr));
 	}
-
-	OGRSpatialReference sp;
-
-	GDAL_CHECK(sp.importFromProj4(g.Proj4String().c_str()));
 
 	// If earth shape is WGS84, set datum also to WGS84, since AFAIK
 	// no other datum uses it as ellipsoid.
@@ -455,6 +474,86 @@ template std::vector<std::pair<HPWriteStatus, file_information>> geotiff::ToFile
 template std::vector<std::pair<HPWriteStatus, file_information>> geotiff::ToFile<unsigned char>(
     const std::vector<info<unsigned char>>&);
 
+std::unique_ptr<grid> ReadGeostationaryGrid(const OGRSpatialReference& spRef, HPScanningMode sm, const point& fp,
+                                            int ni, int nj, double di, double dj)
+{
+	// geostationary_grid is defined with GRIB2 template 3.90 integer values;
+	// derive them from the geotransform and projection parameters. This is
+	// exact for files written by Himan, for other files the grid may move
+	// slightly due to rounding to integers.
+
+	logger log("geotiff");
+
+	if (sm != kTopLeft)
+	{
+		log.Error("Geostationary grid is supported only with scanning mode +x-y");
+		throw kFileMetaDataNotFound;
+	}
+
+	OGRErr erra = OGRERR_NONE, errb = OGRERR_NONE;
+	const double a = spRef.GetSemiMajor(&erra);
+	const double b = spRef.GetSemiMinor(&errb);
+
+	if (erra != OGRERR_NONE || errb != OGRERR_NONE)
+	{
+		log.Error("Unable to extract earth shape from file");
+		throw kFileMetaDataNotFound;
+	}
+
+	const double h = spRef.GetProjParm(SRS_PP_SATELLITE_HEIGHT, 0.);
+	const double lon0 = spRef.GetProjParm(SRS_PP_CENTRAL_MERIDIAN, 0.);
+
+	// First point in geos coordinates (origin at sub-satellite point)
+	const double x0 = fp.X() - spRef.GetProjParm(SRS_PP_FALSE_EASTING, 0.);
+	const double y0 = fp.Y() - spRef.GetProjParm(SRS_PP_FALSE_NORTHING, 0.);
+
+	// Sweep axis is not a WKT1 parameter, but it is preserved in the proj string
+	char sweep = 'y';
+	char* proj4 = nullptr;
+
+	if (spRef.exportToProj4(&proj4) == OGRERR_NONE && std::string(proj4).find("+sweep=x") != std::string::npos)
+	{
+		sweep = 'x';
+	}
+
+	CPLFree(proj4);
+
+	// Same formulas as in geostationary_grid, inverted
+
+	const long nr = std::lround((h + a) / a * 1e6);
+	const double hr = (static_cast<double>(nr) * 1e-6 - 1.) * a;
+	const double angularSize = 2. * asin(1. / (static_cast<double>(nr) * 1e-6));
+
+	const long dx = std::lround(angularSize * hr / di);
+	const long dy = std::lround((b / a) * angularSize * hr / dj);
+	const double rdi = angularSize / static_cast<double>(dx) * hr;
+	const double rdj = (b / a) * angularSize / static_cast<double>(dy) * hr;
+
+	const long xp = std::lround(-x0 / rdi * 1e3);
+	const long yp = std::lround(y0 / rdj * 1e3);
+
+	// Largest difference of a grid point location due to rounding, in grid lengths
+	const double err = std::max(fabs(rdi - di) / di * ni + fabs(static_cast<double>(xp) * 1e-3 * rdi + x0) / di,
+	                            fabs(rdj - dj) / dj * nj + fabs(static_cast<double>(yp) * 1e-3 * rdj - y0) / dj);
+
+	const std::string msg = fmt::format(
+	    "Geostationary grid from geotiff: nr={} dx={} dy={} xp={} yp={} sweep={}, max location difference {:.4f} grid "
+	    "lengths",
+	    nr, dx, dy, xp, yp, sweep, err);
+
+	if (err > 0.01)
+	{
+		log.Warning(msg);
+	}
+	else
+	{
+		log.Debug(msg);
+	}
+
+	return std::make_unique<geostationary_grid>(sm, static_cast<size_t>(ni), static_cast<size_t>(nj), nr, dx, dy, xp,
+	                                            yp, std::lround(lon0 * 1e6), 0, earth_shape<double>(a, b), sweep);
+}
+
 std::unique_ptr<grid> ReadAreaAndGrid(GDALDataset* ds)
 {
 	logger log("geotiff");
@@ -517,6 +616,14 @@ std::unique_ptr<grid> ReadAreaAndGrid(GDALDataset* ds)
 		{
 			return std::unique_ptr<lambert_conformal_grid>(new lambert_conformal_grid(
 			    sm, fp, ni, nj, di, dj, std::unique_ptr<OGRSpatialReference>(spRef.Clone()), true));
+		}
+		else if (projection == SRS_PT_GEOSTATIONARY_SATELLITE)
+		{
+			// There are no old Himan geostationary geotiff files or radon geometries
+			// based on them: always treat the origin as the pixel corner
+			const point cfp(adfGeoTransform[0] + 0.5 * adfGeoTransform[1],
+			                adfGeoTransform[3] + 0.5 * adfGeoTransform[5]);
+			return ReadGeostationaryGrid(spRef, sm, cfp, ni, nj, di, dj);
 		}
 
 		log.Error(fmt::format("Unsupported projection: {}", projection));

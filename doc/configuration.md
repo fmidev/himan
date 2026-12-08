@@ -129,7 +129,7 @@ Example:
 
 ### Geostationary satellite
 
-Geostationary grid ("space view perspective", grib2 grid definition template 3.90 and grib1 data representation type 90) is used by geostationary satellites, for example MTG FCI. Himan supports it only in grib2. Instead of corner coordinates the grid is defined with the grib2 native values, so that the grid matches exactly the grid read from grib. Only full disk grids (Xo=Yo=0) with scanning mode `+x-y` are supported.
+Geostationary grid ("space view perspective", grib2 grid definition template 3.90 and grib1 data representation type 90) is used by geostationary satellites, for example MTG FCI. Himan supports it in grib2 and GeoTIFF (not in grib1). GeoTIFF files are written in geostationary projection coordinates (origin at the sub-satellite point) with the pixel corner as geotransform origin; when reading, the grib2 native values are derived from the GeoTIFF grid, which is exact for files written by Himan. Instead of corner coordinates the grid is defined with the grib2 native values, so that the grid matches exactly the grid read from grib. Only full disk grids (Xo=Yo=0) with scanning mode `+x-y` are supported.
 
     "projection" : "geostationary",
     "scanning_mode" : "+x-y",
