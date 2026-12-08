@@ -820,6 +820,14 @@ Himan behavior is controlled with a group of environment variables.
 
 Controls where Himan is trying to find plugins. Default location is /usr/lib64/himan
 
+* HIMAN_GEOTIFF_ORIGIN_IS_CORNER
+
+When set to `1`, the GeoTIFF geotransform origin is handled as the outer corner of the top left pixel, as GDAL defines
+it: grids read from external GeoTIFF files are moved half a pixel compared to the default, and written GeoTIFF files
+have the corner as origin (marked with metadata item `himan_geotransform_origin=pixel_corner`). By default Himan uses
+the center of the top left pixel as origin. Files with the marker are always read correctly. Enabling this changes the
+first point of grids read from external GeoTIFF files, so the matching radon geometries need to be updated at the same time.
+
 * MASALA_PROCESSED_DATA_BASE
 
 Controls where the resulting files are written if they are written to database. This variable gives the "base" directory

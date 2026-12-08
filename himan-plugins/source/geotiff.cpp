@@ -163,13 +163,42 @@ std::pair<HPWriteStatus, file_information> geotiff::ToFile(info<double>& anInfo)
 	return ToFile<double>(anInfo);
 }
 
+// GDAL geotransform origin is the outer corner of the top left pixel. Himan has traditionally
+// written (and read) the center of the pixel instead. Files written with the corner origin are
+// marked with kOriginMarkerKey.
+//
+// Correct (corner) handling is enabled with env variable HIMAN_GEOTIFF_ORIGIN_IS_CORNER=1: it
+// changes the first point of grids read from external geotiff files, so radon geometries
+// of such data need to be updated at the same time.
+const char* kOriginMarkerKey = "himan_geotransform_origin";
+const char* kOriginMarkerValue = "pixel_corner";
+
+bool OriginIsCorner()
+{
+	static const bool corner = []()
+	{
+		const char* env = getenv("HIMAN_GEOTIFF_ORIGIN_IS_CORNER");
+		return env != nullptr && std::string(env) == "1";
+	}();
+
+	return corner;
+}
+
 void WriteAreaAndGrid(GDALDataset& ds, const himan::regular_grid& g, const producer& prod, const configuration& conf)
 {
+	// Center of the top left pixel; data is always written top to bottom
 	const point fp = g.Projected(g.TopLeft());
 
-	double adfGeoTransform[6] = {fp.X(), g.Di(), 0, fp.Y(), 0, -1 * g.Dj()};
+	const double shift = OriginIsCorner() ? 0.5 : 0.;
+
+	double adfGeoTransform[6] = {fp.X() - shift * g.Di(), g.Di(), 0, fp.Y() + shift * g.Dj(), 0, -1 * g.Dj()};
 
 	GDAL_CHECK(ds.SetGeoTransform(adfGeoTransform));
+
+	if (OriginIsCorner())
+	{
+		GDAL_CHECK(ds.SetMetadataItem(kOriginMarkerKey, kOriginMarkerValue, nullptr));
+	}
 
 	OGRSpatialReference sp;
 
@@ -439,7 +468,23 @@ std::unique_ptr<grid> ReadAreaAndGrid(GDALDataset* ds)
 
 	const double di = adfGeoTransform[1];
 	const double dj = fabs(adfGeoTransform[5]);
-	const point fp(adfGeoTransform[0], adfGeoTransform[3]);
+
+	// Geotransform origin is the outer corner of the first pixel; Himan grids are defined
+	// by the center of the first pixel. Files with the origin marker are always read as such.
+	// Himan files without the marker have the pixel center as origin. External files are
+	// read correctly only if corner handling is enabled (see OriginIsCorner()).
+
+	const bool hasMarker = ds->GetMetadataItem(kOriginMarkerKey) != nullptr;
+	const bool writtenByHiman =
+	    ds->GetMetadataItem("producer_id") != nullptr ||
+	    (ds->GetRasterCount() > 0 && ds->GetRasterBand(1)->GetMetadataItem("param_name") != nullptr);
+	const bool originIsCorner = hasMarker || (!writtenByHiman && OriginIsCorner());
+
+	log.Trace(fmt::format("Geotransform origin is pixel {}", originIsCorner ? "corner" : "center"));
+
+	const point fp = originIsCorner ? point(adfGeoTransform[0] + 0.5 * adfGeoTransform[1],
+	                                        adfGeoTransform[3] + 0.5 * adfGeoTransform[5])
+	                                : point(adfGeoTransform[0], adfGeoTransform[3]);
 	const HPScanningMode sm = (adfGeoTransform[5] < 0) ? kTopLeft : kBottomLeft;
 	ASSERT(di > 0);
 
