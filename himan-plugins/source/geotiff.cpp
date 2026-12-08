@@ -653,7 +653,8 @@ std::unique_ptr<grid> ReadAreaAndGrid(GDALDataset* ds)
 	throw kFileMetaDataNotFound;
 }
 
-param ReadParam(const std::map<std::string, std::string>& meta, const producer& prod, const param& par)
+param ReadParam(const std::map<std::string, std::string>& meta, const producer& prod, const param& par,
+                bool useDatabase)
 {
 	logger logr("geotiff");
 
@@ -673,18 +674,30 @@ param ReadParam(const std::map<std::string, std::string>& meta, const producer& 
 		return par;
 	}
 
-	auto r = GET_PLUGIN(radon);
-	auto parameter = r->RadonDB().GetParameterFromGeoTIFF(prod.Id(), param_value);
+	param p;
 
-	if (parameter.empty() || parameter["name"].empty())
+	if (useDatabase)
 	{
-		logr.Warning(
-		    fmt::format("Parameter information matching '{}' not found from table 'param_geotiff'", param_value));
-		return par;
+		auto r = GET_PLUGIN(radon);
+		auto parameter = r->RadonDB().GetParameterFromGeoTIFF(prod.Id(), param_value);
+
+		if (parameter.empty() || parameter["name"].empty())
+		{
+			logr.Warning(
+			    fmt::format("Parameter information matching '{}' not found from table 'param_geotiff'", param_value));
+			return par;
+		}
+
+		p = param(parameter["name"]);
+		p.Id(std::stoi(parameter["id"]));
+	}
+	else
+	{
+		// Without database the name is used as-is: files written by Himan
+		// have the Himan parameter name in metadata
+		p = param(param_value);
 	}
 
-	param p(parameter["name"]);
-	p.Id(std::stoi(parameter["id"]));
 	p.InterpolationMethod(par.InterpolationMethod());
 
 	// Aggregation
@@ -823,7 +836,7 @@ forecast_time ReadTime(const std::map<std::string, std::string>& meta, const for
 	return forecast_time(origintime, validtime);
 }
 
-std::map<std::string, std::string> ParseMetadata(char** mdata, const producer& prod)
+std::map<std::string, std::string> ParseMetadata(char** mdata, const producer& prod, bool useDatabase)
 {
 	std::map<std::string, std::string> ret;
 
@@ -843,6 +856,13 @@ std::map<std::string, std::string> ParseMetadata(char** mdata, const producer& p
 			ret[keyName] = std::string(m);
 		}
 	}
+
+	if (!useDatabase)
+	{
+		return ret;
+	}
+
+	// Producer specific metadata keys are defined in database
 
 	std::string query =
 	    fmt::format("SELECT attribute, key, mask FROM geotiff_metadata WHERE producer_id = {}", prod.Id());
@@ -989,6 +1009,7 @@ std::vector<std::shared_ptr<info<T>>> geotiff::FromFile(const file_information& 
                                                         const search_options& options, bool readData) const
 {
 	const bool validate = options.configuration->ValidateMetadata();
+	const bool useDatabase = options.configuration->DatabaseType() != kNoDatabase;
 
 	std::vector<std::shared_ptr<himan::info<T>>> infos;
 
@@ -1012,7 +1033,7 @@ std::vector<std::shared_ptr<info<T>>> geotiff::FromFile(const file_information& 
 		return infos;
 	}
 
-	auto meta = ParseMetadata(ds->GetMetadata(), options.prod);  // Get full dataset metadata
+	auto meta = ParseMetadata(ds->GetMetadata(), options.prod, useDatabase);  // Get full dataset metadata
 
 	if (meta.size() == 0)
 	{
@@ -1029,7 +1050,7 @@ std::vector<std::shared_ptr<info<T>>> geotiff::FromFile(const file_information& 
 
 	// "first guess" metadata from file metadata
 
-	auto par = ReadParam(meta, options.prod, options.param);
+	auto par = ReadParam(meta, options.prod, options.param, useDatabase);
 	auto lvl = ReadLevel(meta, options.level);
 	auto ftype = ReadForecastType(meta, options.ftype);
 	auto ftime = ReadTime(meta, options.time);
@@ -1037,9 +1058,9 @@ std::vector<std::shared_ptr<info<T>>> geotiff::FromFile(const file_information& 
 	auto MakeInfoFromGeoTIFFBand = [&](GDALRasterBand* poBand) -> std::shared_ptr<info<T>>
 	{
 		// Read possible metadata from band
-		auto bmeta = ParseMetadata(poBand->GetMetadata(), options.prod);
+		auto bmeta = ParseMetadata(poBand->GetMetadata(), options.prod, useDatabase);
 
-		auto bpar = ReadParam(bmeta, options.prod, par);
+		auto bpar = ReadParam(bmeta, options.prod, par, useDatabase);
 		auto blvl = ReadLevel(bmeta, lvl);
 		auto bftype = ReadForecastType(bmeta, ftype);
 		auto bftime = ReadTime(bmeta, ftime);
