@@ -383,6 +383,13 @@ void DecodePrecipitationFormFromGrib2(vector<T>& arr)
 	}
 }
 
+// Precipitation form parameters (PRECFORM-N, PRECFORM2-N, ...) are stored in GRIB2 using WMO code table 4.201
+bool IsPrecipitationForm(const string& paramName)
+{
+	static const regex pfRegex("^PRECFORM[0-9]*-N");
+	return regex_search(paramName, pfRegex);
+}
+
 himan::time_duration DurationFromTimeRange(long unitOfTimeRange)
 {
 	using namespace himan;
@@ -1594,7 +1601,7 @@ void WriteData(NFmiGribMessage& message, info<T>& anInfo, bool useBitmap, int pr
 
 	const auto paramName = anInfo.Param().Name();
 
-	if (message.Edition() == 2 && (paramName == "PRECFORM-N" || paramName == "PRECFORM2-N"))
+	if (message.Edition() == 2 && IsPrecipitationForm(paramName))
 	{
 		// We take a copy of the data, because the values at cache should not change
 		auto values = anInfo.Data().Values();
@@ -3124,8 +3131,6 @@ void ReadData(shared_ptr<info<T>> newInfo, bool readPackedData, const NFmiGribMe
 
 	const auto paramName = newInfo->Param().Name();
 
-	const std::regex pfRegex("^PRECFORM[0-9]*-N");
-
 	// Decode GRIB2 precipitation type to match ours, except if producer is Metcoop: they use the
 	// same number but do not use the numbers defined by WMO.
 	//
@@ -3133,7 +3138,7 @@ void ReadData(shared_ptr<info<T>> newInfo, bool readPackedData, const NFmiGribMe
 	// * graupel = 6
 	// * hail    = 7
 
-	if (message.Edition() == 2 && message.Centre() != 251 && std::regex_search(paramName, pfRegex))
+	if (message.Edition() == 2 && message.Centre() != 251 && IsPrecipitationForm(paramName))
 	{
 		decodePrecipitationForm = true;
 	}
