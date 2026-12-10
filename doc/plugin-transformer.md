@@ -106,7 +106,9 @@ landsea_mask_threshold: define threshold used in mask apply (default: 0.5)
 
 interpolation: define interpolation method (default: whatever is defined in database)
 
-    "interpolation" : "bilinear|nearest point"
+    "interpolation" : "bilinear|nearest point|pchip"
+
+"pchip" is monotone piecewise cubic Hermite interpolation (Fritsch & Carlson 1980; scipy: PchipInterpolator). See https://docs.scipy.org/doc/scipy/reference/generated/scipy.interpolate.PchipInterpolator.html for more details. The result is always within the range of the 2x2 surrounding source points (no overshoot or negative values), and fields that vary linearly are reproduced exactly. Near the grid edge or next to missing values a one-sided slope is used; if one of the 2x2 surrounding points is missing, the result is missing (as with bilinear), except for target points exactly on a source grid line, which only use the points on that line. The method is not linear in the data, so the total over an area is not exactly preserved. Supported only from regular source grids.
 
 target_forecast_type: define the target forecast type, if it differs from source type
 

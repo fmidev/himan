@@ -233,7 +233,8 @@ enum HPInterpolationMethod
 	kUnknownInterpolationMethod = 0,
 	kBiLinear = 1,
 	kNearestPoint = 2,
-	kNearestPointValue  // http://arxiv.org/pdf/1211.1768.pdf
+	kNearestPointValue,  // http://arxiv.org/pdf/1211.1768.pdf; OBSOLETE, REMOVE
+	kPchip = 6  // monotone piecewise cubic Hermite (Fritsch-Carlson)
 };
 
 const std::unordered_map<HPInterpolationMethod, std::string> HPInterpolationMethodToString =
@@ -241,7 +242,8 @@ const std::unordered_map<HPInterpolationMethod, std::string> HPInterpolationMeth
 	{kUnknownInterpolationMethod, "unknown"},
 	{kBiLinear, "bilinear"},
 	{kNearestPoint, "nearest point"},
-	{kNearestPointValue, "nearest point value"}
+	{kNearestPointValue, "nearest point value"},
+	{kPchip, "pchip"}
 };
 
 const std::unordered_map<std::string, HPInterpolationMethod> HPStringToInterpolationMethod =
@@ -249,7 +251,8 @@ const std::unordered_map<std::string, HPInterpolationMethod> HPStringToInterpola
 	{"unknown", kUnknownInterpolationMethod},
 	{"bilinear", kBiLinear},
 	{"nearest point", kNearestPoint},
-	{"nearest point value", kNearestPointValue}
+	{"nearest point value", kNearestPointValue},
+	{"pchip", kPchip}
 };
 
 enum HPWriteMode

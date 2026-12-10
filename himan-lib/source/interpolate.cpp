@@ -866,9 +866,79 @@ std::vector<std::pair<size_t, T>> NearestPoint(const regular_grid& source, const
 	return ret;
 }
 
-// area_interpolation class member functions definitions
+namespace
+{
+// Slope at a point with neighbours on both sides; dl and dr are the changes in value
+// before and after the point. Zero at a peak or valley, otherwise the harmonic mean,
+// which keeps the curve from overshooting.
+double PchipInteriorSlope(double dl, double dr)
+{
+	if (dl * dr <= 0.)
+	{
+		return 0.;
+	}
+	return 2. * dl * dr / (dl + dr);
+}
+
+// Slope at a point with a neighbour on one side only (grid edge or missing value);
+// d0 is the change to the neighbour, d1 the next change. Extrapolated and limited to
+// avoid overshoot, as in scipy PchipInterpolator.
+double PchipEdgeSlope(double d0, double d1)
+{
+	if (IsMissing(d1))
+	{
+		return d0;
+	}
+
+	const double m = 0.5 * (3. * d0 - d1);
+
+	if (m * d0 <= 0.)
+	{
+		return 0.;
+	}
+	if (d0 * d1 < 0. && std::fabs(m) > 3. * std::fabs(d0))
+	{
+		return 3. * d0;
+	}
+	return m;
+}
+}  // namespace
+
+double Pchip(double pm, double p0, double p1, double p2, double t)
+{
+	// exactly on a source point: return it, whatever its neighbours are
+	if (t == 0.)
+	{
+		return p0;
+	}
+	if (t == 1.)
+	{
+		return p1;
+	}
+
+	if (IsMissing(p0) || IsMissing(p1))
+	{
+		return MissingDouble();
+	}
+
+	// changes in value: d0 between p0 and p1, dm before p0, d2 after p1
+	const double d0 = p1 - p0;
+	const double dm = IsMissing(pm) ? MissingDouble() : p0 - pm;
+	const double d2 = IsMissing(p2) ? MissingDouble() : p2 - p1;
+
+	// slopes at p0 and p1; one-sided if the outer neighbour is missing
+	const double m0 = IsMissing(dm) ? PchipEdgeSlope(d0, d2) : PchipInteriorSlope(dm, d0);
+	const double m1 = IsMissing(d2) ? PchipEdgeSlope(d0, dm) : PchipInteriorSlope(d0, d2);
+
+	// cubic curve from p0 to p1 with slopes m0 and m1, evaluated at t
+	const double t2 = t * t, t3 = t2 * t;
+
+	return (2. * t3 - 3. * t2 + 1.) * p0 + (t3 - 2. * t2 + t) * m0 + (-2. * t3 + 3. * t2) * p1 + (t3 - t2) * m1;
+}
+
+// matrix_interpolation class member functions definitions
 template <typename T>
-area_interpolation<T>::area_interpolation(grid& source, grid& target, HPInterpolationMethod method)
+matrix_interpolation<T>::matrix_interpolation(grid& source, grid& target, HPInterpolationMethod method)
     : itsInterpolation(target.Size(), source.Size())
 {
 	std::vector<Triplet<T>> coefficients;
@@ -977,7 +1047,7 @@ area_interpolation<T>::area_interpolation(grid& source, grid& target, HPInterpol
 }
 
 template <typename T>
-void area_interpolation<T>::Interpolate(base<T>& source, base<T>& target)
+void matrix_interpolation<T>::Interpolate(base<T>& source, base<T>& target)
 {
 	Map<Matrix<T, Dynamic, Dynamic>> srcValues(source.data.ValuesAsPOD(), source.data.Size(), 1);
 	Map<Matrix<T, Dynamic, Dynamic>> trgValues(target.data.ValuesAsPOD(), target.data.Size(), 1);
@@ -986,15 +1056,120 @@ void area_interpolation<T>::Interpolate(base<T>& source, base<T>& target)
 }
 
 template <typename T>
-size_t area_interpolation<T>::SourceSize() const
+size_t matrix_interpolation<T>::SourceSize() const
 {
 	return itsInterpolation.cols();
 }
 
 template <typename T>
-size_t area_interpolation<T>::TargetSize() const
+size_t matrix_interpolation<T>::TargetSize() const
 {
 	return itsInterpolation.rows();
+}
+
+// stencil_interpolation class member functions definitions
+template <typename T>
+stencil_interpolation<T>::stencil_interpolation(grid& source, grid& target)
+{
+	if (source.Class() != kRegularGrid)
+	{
+		throw std::runtime_error("pchip interpolation is supported only from regular grids");
+	}
+
+	const regular_grid& sg = dynamic_cast<regular_grid&>(source);
+
+	if (sg.Ni() < 2 || sg.Nj() < 2)
+	{
+		throw std::runtime_error("pchip interpolation needs at least two source points in both directions");
+	}
+
+	itsSourceNi = sg.Ni();
+	itsSourceNj = sg.Nj();
+
+	const auto* ll = dynamic_cast<const latitude_longitude_grid*>(&sg);
+	itsWrapX = (ll != nullptr && ll->IsGlobal());
+
+	if (target.Class() == kRegularGrid)
+	{
+		itsSourceXY = sg.XY(dynamic_cast<regular_grid&>(target));
+	}
+	else
+	{
+		itsSourceXY.reserve(target.Size());
+		for (size_t i = 0; i < target.Size(); ++i)
+		{
+			itsSourceXY.push_back(sg.XY(target.LatLon(i)));
+		}
+	}
+}
+
+template <typename T>
+void stencil_interpolation<T>::Interpolate(base<T>& source, base<T>& target) const
+{
+	// Tensor product PCHIP: 1D PCHIP along x on the four source rows around the
+	// target point, then 1D PCHIP along y on those four values. The result stays
+	// within the range of the 2x2 surrounding source points.
+
+	const T* src = source.data.ValuesAsPOD();
+	T* trg = target.data.ValuesAsPOD();
+
+	const long ni = static_cast<long>(itsSourceNi);
+	const long nj = static_cast<long>(itsSourceNj);
+
+	auto value = [&](long i, long j) -> double
+	{
+		if (j < 0 || j >= nj)
+		{
+			return MissingDouble();
+		}
+		if (itsWrapX)
+		{
+			i = ((i % ni) + ni) % ni;
+		}
+		else if (i < 0 || i >= ni)
+		{
+			return MissingDouble();
+		}
+		const T v = src[i + ni * j];
+		return IsMissing(v) ? MissingDouble() : static_cast<double>(v);
+	};
+
+	for (size_t k = 0; k < itsSourceXY.size(); k++)
+	{
+		const point& xy = itsSourceXY[k];
+
+		if (IsMissing(xy.X()) || IsMissing(xy.Y()))
+		{
+			trg[k] = MissingValue<T>();
+			continue;
+		}
+
+		long i0 = static_cast<long>(std::floor(xy.X()));
+		long j0 = static_cast<long>(std::floor(xy.Y()));
+
+		// point on the last column or row: use the interval before it
+		if (!itsWrapX && i0 >= ni - 1)
+		{
+			i0 = ni - 2;
+		}
+		if (j0 >= nj - 1)
+		{
+			j0 = nj - 2;
+		}
+
+		const double tx = xy.X() - static_cast<double>(i0);
+		const double ty = xy.Y() - static_cast<double>(j0);
+
+		double rows[4];
+		for (long r = 0; r < 4; r++)
+		{
+			const long j = j0 - 1 + r;
+			rows[r] = Pchip(value(i0 - 1, j), value(i0, j), value(i0 + 1, j), value(i0 + 2, j), tx);
+		}
+
+		const double v = Pchip(rows[0], rows[1], rows[2], rows[3], ty);
+		trg[k] = IsMissing(v) ? MissingValue<T>() : static_cast<T>(v);
+	}
 }
 
 // Interpolator member functions

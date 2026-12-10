@@ -14,6 +14,7 @@
 #ifndef __NVCC__
 #include <Eigen/SparseCore>
 #include <mutex>
+#include <variant>
 #endif
 
 namespace himan
@@ -23,7 +24,7 @@ namespace interpolate
 #ifndef __NVCC__
 
 /**
- * @brief area_interpolation provides grid to grid interpolation
+ * @brief matrix_interpolation provides grid to grid interpolation
  * through solving linear equations A*x = y
  * where:
  *   source data => x
@@ -45,17 +46,84 @@ namespace interpolate
  */
 
 template <typename T>
-class area_interpolation
+class matrix_interpolation
 {
    public:
-	area_interpolation() = default;
-	area_interpolation(grid& source, grid& target, HPInterpolationMethod method);
+	matrix_interpolation() = default;
+	matrix_interpolation(grid& source, grid& target, HPInterpolationMethod method);
 	void Interpolate(base<T>& source, base<T>& target);
 	size_t SourceSize() const;
 	size_t TargetSize() const;
 
    private:
 	Eigen::SparseMatrix<T, Eigen::RowMajor> itsInterpolation;
+};
+
+template class matrix_interpolation<double>;
+template class matrix_interpolation<float>;
+
+/**
+ * @brief stencil_interpolation is for methods whose weights depend on the data (pchip):
+ * instead of a matrix the position of each target point in source grid index space is
+ * stored, and the weights are computed from the source values around it at each call.
+ */
+
+template <typename T>
+class stencil_interpolation
+{
+   public:
+	stencil_interpolation(grid& source, grid& target);
+	void Interpolate(base<T>& source, base<T>& target) const;
+	size_t SourceSize() const
+	{
+		return itsSourceNi * itsSourceNj;
+	}
+	size_t TargetSize() const
+	{
+		return itsSourceXY.size();
+	}
+
+   private:
+	std::vector<point> itsSourceXY;
+	size_t itsSourceNi = 0;
+	size_t itsSourceNj = 0;
+	bool itsWrapX = false;  // source is a global lat-lon grid: x neighbours wrap around
+};
+
+template class stencil_interpolation<double>;
+template class stencil_interpolation<float>;
+
+/**
+ * @brief area_interpolation holds the interpolation implementation selected by the method
+ */
+
+template <typename T>
+class area_interpolation
+{
+   public:
+	area_interpolation() = default;
+	area_interpolation(grid& source, grid& target, HPInterpolationMethod method)
+	{
+		if (method == kPchip)
+			itsImpl.template emplace<stencil_interpolation<T>>(source, target);
+		else
+			itsImpl.template emplace<matrix_interpolation<T>>(source, target, method);
+	}
+	void Interpolate(base<T>& source, base<T>& target)
+	{
+		std::visit([&](auto& impl) { impl.Interpolate(source, target); }, itsImpl);
+	}
+	size_t SourceSize() const
+	{
+		return std::visit([](const auto& impl) { return impl.SourceSize(); }, itsImpl);
+	}
+	size_t TargetSize() const
+	{
+		return std::visit([](const auto& impl) { return impl.TargetSize(); }, itsImpl);
+	}
+
+   private:
+	std::variant<matrix_interpolation<T>, stencil_interpolation<T>> itsImpl;
 };
 
 template class area_interpolation<double>;
@@ -124,6 +192,27 @@ std::pair<std::vector<size_t>, std::vector<T>> InterpolationWeights(const regula
 template <typename T>
 std::vector<std::pair<std::vector<size_t>, std::vector<T>>> InterpolationWeights(const regular_grid& source,
                                                                                  const std::vector<point>& targets);
+
+/**
+ * @brief Monotone piecewise cubic Hermite (PCHIP, Fritsch & Carlson 1980) interpolation
+ * between p0 and p1 at fraction t, with uniform spacing.
+ *
+ * Properties:
+ * - passes through the source values
+ * - no overshoot: the result is always between p0 and p1, so no new maxima,
+ *   minima or negative values are created
+ * - peaks are kept: at a local maximum or minimum the slope is zero
+ * - smooth: the slope is continuous across source points (unlike bilinear)
+ * - linear data is reproduced exactly
+ * - not linear in the data (the weights depend on the values), so the total
+ *   over an area is not exactly preserved
+ *
+ * pm (point before p0) and p2 (point after p1) give the slopes; either can be missing,
+ * then a one-sided slope is used. Missing if p0 or p1 is missing, except
+ * at t=0 and t=1 where the result is p0 and p1.
+ */
+
+double Pchip(double pm, double p0, double p1, double p2, double t);
 
 /**
  * @brief Provide the nearest point index for a single target point with weight 1.0
