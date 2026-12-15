@@ -44,6 +44,56 @@ std::string StripProtocol(const std::string& str)
 
 	return regex_replace(str, r, "");
 }
+
+// Files listed in radon carry their own server, which may differ from S3_HOSTNAME (the write host),
+// and configuration option 's3_read' may require anonymous reads.
+// Pass both to GDAL as options specific to the path of this file.
+
+void SetS3ReadOptions(const file_information& finfo)
+{
+	const std::string path = fmt::format("/vsis3/{}", StripProtocol(finfo.file_location));
+
+	if (s3::GetReadMode() == s3::read_mode::kUnsigned)
+	{
+		VSISetPathSpecificOption(path.c_str(), "AWS_NO_SIGN_REQUEST", "YES");
+	}
+
+	if (finfo.file_server.empty())
+	{
+		return;
+	}
+
+	const std::string host = StripProtocol(finfo.file_server);
+
+	VSISetPathSpecificOption(path.c_str(), "AWS_S3_ENDPOINT", host.c_str());
+
+	// Same rules as in s3.cpp: explicit http:// in server name or S3_PROTOCOL=http means http,
+	// otherwise https
+
+	const char* envproto = getenv("S3_PROTOCOL");
+	const bool http = finfo.file_server.rfind("http://", 0) == 0 || (envproto && std::string(envproto) == "http");
+
+	VSISetPathSpecificOption(path.c_str(), "AWS_HTTPS", http ? "NO" : "YES");
+
+	// libs3 uses path style addressing; do the same unless user has chosen otherwise
+
+	if (CPLGetConfigOption("AWS_VIRTUAL_HOSTING", nullptr) == nullptr)
+	{
+		VSISetPathSpecificOption(path.c_str(), "AWS_VIRTUAL_HOSTING", "FALSE");
+	}
+
+	// Region of AWS hosts is in the host name: s3.<region>.amazonaws.com
+
+	if (host.find("amazonaws.com") != std::string::npos)
+	{
+		const auto tokens = util::Split(host, ".");
+
+		if (tokens.size() == 4)
+		{
+			VSISetPathSpecificOption(path.c_str(), "AWS_REGION", tokens[1].c_str());
+		}
+	}
+}
 }  // namespace
 
 struct GDALDatasetCloser
@@ -394,8 +444,8 @@ std::vector<std::pair<HPWriteStatus, file_information>> geotiff::ToFile(const st
 
 		if (!g)
 		{
-			itsLogger.Error(fmt::format("Grid type {} cannot be written to GeoTIFF",
-			                            HPGridTypeToString.at(first.Grid()->Type())));
+			itsLogger.Error(
+			    fmt::format("Grid type {} cannot be written to GeoTIFF", HPGridTypeToString.at(first.Grid()->Type())));
 			throw kInvalidWriteOptions;
 		}
 
@@ -857,7 +907,8 @@ std::map<std::string, std::string> ParseMetadata(char** mdata, const producer& p
 	}
 
 	// First check keys with Himan-known 'standard' names
-	const std::vector<std::string> standardNames{"forecast_type", "level", "param_name", "origin_time", "valid_time", "aggregation", "forecast_type"};
+	const std::vector<std::string> standardNames{"forecast_type", "level",       "param_name",   "origin_time",
+	                                             "valid_time",    "aggregation", "forecast_type"};
 
 	for (const auto& keyName : standardNames)
 	{
@@ -1031,6 +1082,7 @@ std::vector<std::shared_ptr<info<T>>> geotiff::FromFile(const file_information& 
 		if (finfo.storage_type == kS3ObjectStorageSystem)
 		{
 			ret = fmt::format("/vsis3_streaming/{}", StripProtocol(ret));
+			SetS3ReadOptions(finfo);
 		}
 		return ret;
 	};
