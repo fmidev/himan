@@ -3,6 +3,7 @@
  *
  */
 #include "json_parser.h"
+#include "geostationary_grid.h"
 #include "interpolate.h"
 #include "lambert_conformal_grid.h"
 #include "lambert_equal_area_grid.h"
@@ -12,7 +13,6 @@
 #include "point_list.h"
 #include "reduced_gaussian_grid.h"
 #include "stereographic_grid.h"
-#include "geostationary_grid.h"
 #include "transverse_mercator_grid.h"
 #include "util.h"
 #include <boost/algorithm/string/trim.hpp>
@@ -482,8 +482,8 @@ void S3ReadMode(const boost::property_tree::ptree& pt, shared_ptr<configuration>
 		}
 		else
 		{
-			itsLogger.Warning(fmt::format(
-			    "Unrecognized value for 's3_read': '{}' (allowed: signed, unsigned, try); using 'signed'", val));
+			itsLogger.Warning(
+			    fmt::format("Unrecognized value for 's3_read': '{}' (allowed: signed, unsigned); using 'signed'", val));
 			return;
 		}
 		conf->S3ReadMode(mode);
