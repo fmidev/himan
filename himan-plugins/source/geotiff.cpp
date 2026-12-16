@@ -58,6 +58,13 @@ void SetS3ReadOptions(const file_information& finfo)
 		VSISetPathSpecificOption(path.c_str(), "AWS_NO_SIGN_REQUEST", "YES");
 	}
 
+	// libs3 uses path style addressing; do the same unless user has chosen otherwise
+
+	if (CPLGetConfigOption("AWS_VIRTUAL_HOSTING", nullptr) == nullptr)
+	{
+		VSISetPathSpecificOption(path.c_str(), "AWS_VIRTUAL_HOSTING", "FALSE");
+	}
+
 	if (finfo.file_server.empty())
 	{
 		return;
@@ -74,13 +81,6 @@ void SetS3ReadOptions(const file_information& finfo)
 	const bool http = finfo.file_server.rfind("http://", 0) == 0 || (envproto && std::string(envproto) == "http");
 
 	VSISetPathSpecificOption(path.c_str(), "AWS_HTTPS", http ? "NO" : "YES");
-
-	// libs3 uses path style addressing; do the same unless user has chosen otherwise
-
-	if (CPLGetConfigOption("AWS_VIRTUAL_HOSTING", nullptr) == nullptr)
-	{
-		VSISetPathSpecificOption(path.c_str(), "AWS_VIRTUAL_HOSTING", "FALSE");
-	}
 
 	// Region of AWS hosts is in the host name: s3.<region>.amazonaws.com
 
