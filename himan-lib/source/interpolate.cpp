@@ -327,9 +327,9 @@ HPInterpolationMethod InterpolationMethod(const std::string& paramName, HPInterp
 	    paramName == "RRRS-KGM2" || paramName == "RR-1-MM" || paramName == "RR-3-MM" || paramName == "RR-6-MM" ||
 	    paramName == "RRI-KGM2" || paramName == "SNRI-KGM2" || paramName == "SNACC-KGM2" ||
 	    // symbols
-	    paramName == "CLDSYM-N" || paramName == "PRECFORM-N" || paramName == "PRECFORM2-N" || paramName == "FOGSYM-N" ||
-	    paramName == "ICING-N" || paramName == "POTPRECT-N" || paramName == "POTPRECF-N" || paramName == "FOGINT-N" ||
-	    paramName == "PRECTYPE-N" ||
+	    paramName == "CLDSYM-N" || paramName == "PRECFORM-N" || paramName == "PRECFORM2-N" ||
+	    paramName == "PRECFORM5-N" || paramName == "FOGSYM-N" || paramName == "ICING-N" || paramName == "POTPRECT-N" ||
+	    paramName == "POTPRECF-N" || paramName == "FOGINT-N" || paramName == "PRECTYPE-N" ||
 	    // code tables
 	    IsNumericCodeTable(paramName))
 	{
