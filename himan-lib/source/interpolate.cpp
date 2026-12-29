@@ -1157,8 +1157,22 @@ void stencil_interpolation<T>::Interpolate(base<T>& source, base<T>& target) con
 			j0 = nj - 2;
 		}
 
-		const double tx = xy.X() - static_cast<double>(i0);
-		const double ty = xy.Y() - static_cast<double>(j0);
+		const auto fraction = [](double coordinate, long origin)
+		{
+			const double t = coordinate - static_cast<double>(origin);
+			const double tolerance = 16. * std::numeric_limits<double>::epsilon() * std::max(1., std::fabs(coordinate));
+			if (std::fabs(t) <= tolerance)
+			{
+				return 0.;
+			}
+			if (std::fabs(t - 1.) <= tolerance)
+			{
+				return 1.;
+			}
+			return t;
+		};
+		const double tx = fraction(xy.X(), i0);
+		const double ty = fraction(xy.Y(), j0);
 
 		double rows[4];
 		for (long r = 0; r < 4; r++)
