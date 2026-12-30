@@ -689,6 +689,30 @@ local lcl = LCL_(P, T, TD)
 print("lcl pressure: " .. lcl.P .. " temperature: " .. lcl.T .. " specific humidity: " .. lcl.Q)
 ```
 
+## SpecificHumidityFromRH_
+
+Calculate specific humidity from relative humidity, temperature and pressure.
+
+```
+-- SpecificHumidityFromRH_(Relative humidity, Temperature, Pressure)
+-- Relative humidity in percent, temperature in Kelvin, pressure in Pa
+
+local Q = SpecificHumidityFromRH_(80, 293.15, 100000)
+-- Returned value is specific humidity in kg/kg
+```
+
+## VirtualTemperatureFromQ_
+
+Calculate virtual temperature from temperature and specific humidity.
+
+```
+-- VirtualTemperatureFromQ_(Temperature, Specific humidity)
+-- Temperature in Kelvin, specific humidity in kg/kg
+
+local Tv = VirtualTemperatureFromQ_(293.15, 0.01)
+-- Returned value is virtual temperature in Kelvin
+```
+
 ## ElevationAngle_
 
 Calculate sun elevation angle.

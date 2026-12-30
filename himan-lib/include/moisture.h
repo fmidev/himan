@@ -94,6 +94,33 @@ CUDA_DEVICE Type MixingRatio_(Type T, Type P)
 }
 
 /**
+ * @brief Calculate specific humidity from relative humidity, temperature and pressure.
+ *
+ * q = Ep * e / (P - (1 - Ep) * e), where e = RH / 100 * Es(T)
+ *
+ * Formula used is (12.4) from
+ *
+ * ECMWF: IFS Documentation Cy47r3, Part IV: Physical Processes (2021)
+ * https://doi.org/10.21957/eyrpir4vj
+ *
+ * @param RH Relative humidity in percent
+ * @param T Temperature in K
+ * @param P Pressure in Pa
+ * @return Specific humidity in kg/kg
+ */
+
+template <typename Type>
+CUDA_DEVICE Type SpecificHumidityFromRH_(Type RH, Type T, Type P)
+{
+	ASSERT(IsMissing(P) || P > 0);
+
+	const Type ep = static_cast<Type>(himan::constants::kEp);
+	const Type E = static_cast<Type>(0.01) * RH * Es_<Type>(T);  // Pa
+
+	return ep * E / (P - (1 - ep) * E);
+}
+
+/**
  * @brief Calculate dew point temperature from air temperature and relative humidity.
  *
  * Source: http://journals.ametsoc.org/doi/pdf/10.1175/BAMS-86-2-225
@@ -390,6 +417,32 @@ CUDA_DEVICE Type VirtualTemperature_(Type T, Type P)
 
 	Type r = static_cast<Type>(0.001) * MixingRatio_<Type>(T, P);  // kg/kg
 	return (1 + static_cast<Type>(0.61) * r) * T;
+}
+
+/**
+ * @brief Calculate virtual temperature from air temperature and specific humidity.
+ *
+ * Unlike VirtualTemperature_, which assumes saturated air, this function uses the
+ * actual moisture content of the air and does not need pressure.
+ *
+ * Formula used is (12.7) without the condensed water terms, and with Rv / Rd - 1
+ * rounded to 0.61, from
+ *
+ * ECMWF: IFS Documentation Cy47r3, Part IV: Physical Processes (2021)
+ * https://doi.org/10.21957/eyrpir4vj
+ *
+ * @param T Temperature in K
+ * @param Q Specific humidity in kg/kg
+ * @return Virtual temperature in K
+ */
+
+template <typename Type>
+CUDA_DEVICE Type VirtualTemperatureFromQ_(Type T, Type Q)
+{
+	ASSERT(IsMissing(T) || (T > 100 && T < 400));
+	ASSERT(IsMissing(Q) || Q < 0.1);  // kg/kg, not g/kg
+
+	return (1 + static_cast<Type>(0.61) * Q) * T;
 }
 
 // smarttool namespace contains functions copied from smarttools with just the most necessary modifications
